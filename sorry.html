@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>sorry.exe</title>
+<style>
+  :root{ --neon:#00ff9c; --neon-dim:rgba(0,255,156,.55); --pink:#ff5a92; --ink:#b8ffd9; }
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;color:var(--ink)}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #rain{opacity:.32}
+  body.love #rain{opacity:.26}
+
+  /* ---- title banner ---- */
+  .banner{
+    position:fixed;top:0;left:0;right:0;z-index:2;margin:0;pointer-events:none;text-align:center;
+    padding:clamp(12px,2.6vh,28px) 16px clamp(22px,4vh,40px);
+    background:linear-gradient(to bottom,rgba(0,0,0,.78),rgba(0,0,0,0));
+    font-family:Consolas,"Cascadia Mono","Courier New",monospace;
+  }
+  .banner h1{
+    position:relative;display:inline-block;margin:0;font-weight:700;letter-spacing:.08em;
+    font-size:clamp(28px,5.6vh,60px);color:var(--neon);
+    text-shadow:0 0 14px rgba(0,255,156,.55),0 0 2px #d9ffe9;
+    transition:color 1.2s, text-shadow 1.2s;
+  }
+  /* glitch: two offset copies flicker while the heart is broken */
+  .banner h1::before,.banner h1::after{content:attr(data-text);position:absolute;inset:0;opacity:0}
+  body.broken .banner h1::before{color:#ff3b5c;opacity:.8;animation:glitchA 2.3s infinite steps(1)}
+  body.broken .banner h1::after {color:#2fd8ff;opacity:.8;animation:glitchB 1.9s infinite steps(1)}
+  @keyframes glitchA{0%,86%,100%{transform:none;clip-path:inset(0 0 100% 0)}88%{transform:translate(-3px,1px);clip-path:inset(10% 0 55% 0)}92%{transform:translate(3px,-1px);clip-path:inset(60% 0 8% 0)}}
+  @keyframes glitchB{0%,80%,100%{transform:none;clip-path:inset(0 0 100% 0)}83%{transform:translate(3px,0);clip-path:inset(30% 0 40% 0)}90%{transform:translate(-2px,1px);clip-path:inset(75% 0 5% 0)}}
+  .banner p{margin:.35em 0 0;font-size:clamp(11px,1.6vh,15px);letter-spacing:.14em;color:var(--neon-dim);transition:color 1.2s}
+  body.love .banner h1{color:var(--pink);text-shadow:0 0 16px rgba(255,90,146,.6),0 0 2px #ffe0ec}
+  body.love .banner p{color:rgba(255,150,190,.8)}
+
+  /* ---- terminal ---- */
+  .term{
+    position:fixed;z-index:2;left:clamp(16px,3vw,40px);bottom:clamp(16px,3vh,36px);
+    width:min(560px,calc(100% - 32px));max-height:min(46vh,420px);overflow:auto;box-sizing:border-box;
+    background:rgba(0,12,6,.74);border:1px solid rgba(0,255,156,.32);border-radius:6px;
+    box-shadow:0 0 24px rgba(0,255,156,.08) inset,0 0 18px rgba(0,0,0,.6);
+    font:13.5px/1.55 Consolas,"Cascadia Mono","Courier New",monospace;color:var(--ink);
+    transition:border-color 1.2s, box-shadow 1.2s;
+  }
+  body.love .term{border-color:rgba(255,90,146,.4);box-shadow:0 0 24px rgba(255,90,146,.1) inset,0 0 18px rgba(0,0,0,.6)}
+  .term .bar{position:sticky;top:0;display:flex;gap:6px;align-items:center;padding:7px 10px;
+    background:rgba(0,20,10,.95);border-bottom:1px solid rgba(0,255,156,.18);font-size:12px;color:var(--neon-dim)}
+  .term .bar i{width:9px;height:9px;border-radius:50%;background:#1f4d36;display:inline-block}
+  .term .bar span{margin-left:6px}
+  .term .body{padding:10px 14px 12px}
+  .ln{white-space:pre-wrap;word-break:break-word;min-height:1.55em}
+  .cmd .ps{color:var(--neon)}
+  .out{color:#8fe8bd}
+  .warn{color:#ff8a8a}
+  .heart{color:var(--pink)}
+  .muted{color:rgba(184,255,217,.5)}
+  .cursor{display:inline-block;width:.55em;height:1.05em;vertical-align:-.15em;background:var(--neon);animation:blink 1s steps(1) infinite}
+  body.love .cursor{background:var(--pink)}
+  @keyframes blink{50%{opacity:0}}
+  .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+  .actions button{
+    font:inherit;cursor:pointer;padding:6px 14px;border-radius:4px;background:transparent;
+    color:var(--neon);border:1px solid var(--neon);transition:background .2s,color .2s;
+  }
+  .actions button:hover,.actions button:focus-visible{background:var(--neon);color:#001a0c;outline:none}
+  .actions button.alt{color:#9fd8bb;border-color:rgba(159,216,187,.6)}
+  .actions button.alt:hover,.actions button.alt:focus-visible{background:rgba(159,216,187,.85);color:#001a0c}
+  .hint{position:fixed;z-index:2;right:16px;bottom:12px;font:11px Consolas,monospace;color:rgba(184,255,217,.35);pointer-events:none}
+  @media (max-width:640px){ .term{left:16px;bottom:16px;max-height:44vh;font-size:12.5px} .hint{display:none} }
+  @media (prefers-reduced-motion:reduce){ body.broken .banner h1::before,body.broken .banner h1::after{animation:none;opacity:0} .cursor{animation:none} }
+</style>
+</head>
+<body class="broken">
+<canvas id="rain"></canvas>
+<canvas id="gl"></canvas>
+
+<header class="banner">
+  <h1 id="title" data-text="sorry.exe">sorry.exe</h1>
+  <p id="sub">// an apology, compiled with care</p>
+</header>
+
+<section class="term" aria-live="polite">
+  <div class="bar"><i></i><i></i><i></i><span id="termTitle">me@trust: ~</span></div>
+  <div class="body" id="out"></div>
+</section>
+<div class="hint">move mouse to rotate · space to pause · enter to skip typing</div>
+
+<script>
+// =============================================================================================
+// Settings: names are optional, e.g. sorry.html?to=Neo&from=Trinity
+// (all text is inserted with textContent, never as HTML)
+// =============================================================================================
+const QS = new URLSearchParams(location.search);
+const TO = (QS.get('to') || '').trim().slice(0, 40);
+const FROM = (QS.get('from') || '').trim().slice(0, 40);
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (TO) document.getElementById('sub').textContent = `// for ${TO}: an apology, compiled with care`;
+if (FROM) document.getElementById('termTitle').textContent = `${FROM.toLowerCase().replace(/\s+/g, '_')}@trust: ~`;
+
+// =============================================================================================
+// Shared animation state (driven by the terminal story, read by the renderer)
+// =============================================================================================
+const S = {
+  split: 1, splitTo: 1,     // 1 = heart broken apart, 0 = halves back together
+  zip: 0, zipping: false,   // stitches zipping up the crack, bottom to top
+  love: 0, loveTo: 0,       // 1 = apology accepted: everything warms to pink
+  dim: 1, dimTo: 1,         // "not yet": a little quieter, still patched
+};
+
+// =============================================================================================
+// Geometry: a particle heart
+// Implicit heart surface (Taubin): (x² + 9/4·d² + z² − 1)³ − x²z³ − 9/80·d²z³ = 0   (z up, d = depth)
+// Particles are scattered through a thin shell around the surface and projected onto it, which gives an
+// even spread over the whole surface. A jagged crack runs down the middle; every particle knows which
+// half it belongs to, so the shader can pull the halves apart and put them back together.
+// =============================================================================================
+let _s = 77031;
+function rand() { _s = (_s * 1664525 + 1013904223) >>> 0; return _s / 4294967296; }
+const rnd = (a, b) => a + rand() * (b - a);
+const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+
+const hf = (x, d, z) => { const a = x * x + 2.25 * d * d + z * z - 1; return a * a * a - x * x * z * z * z - 0.1125 * d * d * z * z * z; };
+const tri = x => Math.abs(x - Math.floor(x) - 0.5) * 2 - 0.5;
+const crackX = y => 0.09 * tri(y * 3.1) + 0.035 * tri(y * 9.7 + 0.3);        // jagged crack line (world y)
+const LIGHT = (() => { const v = [-0.45, 0.6, 0.66], l = Math.hypot(...v); return v.map(c => c / l); })();
+
+const V = [];   // per vertex: x y z | shade edge seed | side kind   (8 floats)
+const push = (x, y, z, shade, edge, seed, side, kind) => V.push(x, y, z, shade, edge, seed, side, kind);
+
+function buildHeart() {
+  // surface shell
+  let made = 0, edgeExtra = 0;
+  const N = 95000, NE = 7000;
+  while (made < N || edgeExtra < NE) {
+    const x = rnd(-1.25, 1.25), d = rnd(-0.82, 0.82), z = rnd(-1.1, 1.35);
+    const f = hf(x, d, z);
+    if (Math.abs(f) > 0.03) continue;
+    const e = 1e-3;
+    const gx = (hf(x + e, d, z) - hf(x - e, d, z)) / (2 * e), gd = (hf(x, d + e, z) - hf(x, d - e, z)) / (2 * e), gz = (hf(x, d, z + e) - hf(x, d, z - e)) / (2 * e);
+    const gl = Math.hypot(gx, gd, gz) || 1, dist = f / gl;
+    if (Math.abs(dist) > 0.006) continue;
+    const px = x - gx / gl * dist, pd = d - gd / gl * dist, pz = z - gz / gl * dist;   // onto the surface
+    const n = [gx / gl, gz / gl, gd / gl];                                            // world normal (x, up, depth)
+    const W = [px, pz, pd];                                                           // world: x, y = up, z = depth
+    const edge = 1 - smooth(0.0, 0.045, Math.abs(W[0] - crackX(W[1])));
+    if (made >= N) { if (edge < 0.5) continue; edgeExtra++; } else made++;
+    const diff = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
+    const rim = Math.pow(1 - Math.abs(n[2]), 2);                                      // holographic rim glow
+    const shade = 0.32 + 0.7 * diff + 0.55 * rim;
+    push(W[0], W[1], W[2], shade, edge, rand(), W[0] < crackX(W[1]) ? -1 : 1, 0);
+  }
+  // faint interior volume: gives the hologram depth
+  for (let k = 0; k < 14000;) {
+    const x = rnd(-1.2, 1.2), d = rnd(-0.8, 0.8), z = rnd(-1.05, 1.3);
+    if (hf(x, d, z) >= 0) continue;
+    k++; push(x, z, d, 0.5, 0, rand(), x < crackX(z) ? -1 : 1, 1);
+  }
+  // X-shaped stitches across the crack on the front face; `edge` slot holds their zip order (0 bottom .. 1 top)
+  const front = (x, z) => { let lo = 0, hi = 0.9; if (hf(x, lo, z) > 0) return null; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; (hf(x, m, z) < 0 ? lo = m : hi = m); } return lo; };
+  const ys = []; for (let y = -0.78; y <= 0.95; y += 0.12) ys.push(y);
+  ys.forEach((y, si) => {
+    const cx = crackX(y), order = si / (ys.length - 1);
+    for (const dir of [-1, 1]) for (let k = 0; k < 70; k++) {
+      const t = rnd(-1, 1), X = cx + t * 0.085, Y = y + dir * t * 0.05, D = front(X, Y);
+      if (D === null) continue;
+      push(X, Y, D + 0.012, 1.2, order, rand(), X < crackX(Y) ? -1 : 1, 2);
+    }
+  });
+  // drifting data dust on two tilted orbits; position slot holds (radius, start angle, tilt)
+  for (let k = 0; k < 9000; k++) {
+    const ring = k % 2, r = (ring ? 1.75 : 1.5) + rnd(-0.08, 0.08);
+    push(r, rnd(0, Math.PI * 2), ring ? 0.32 : -0.22, rnd(0.4, 1), 0, rand(), 0, 3);
+  }
+}
+buildHeart();
+
+// =============================================================================================
+// WebGL: additive, depth-free point rendering for a glowing hologram look
+// =============================================================================================
+const cv = document.getElementById('gl');
+const gl = cv.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: false });
+
+const VS = `
+attribute vec3 aPos, aCol; attribute vec2 aInfo;
+uniform mat3 uR; uniform float uT, uF, uAsp, uPs, uSplit, uZip, uLove, uDim, uGlitch, uShift;
+varying vec4 vC;
+float h(float n){ return fract(sin(n) * 43758.5453); }
+void main(){
+  float kind = aInfo.y, side = aInfo.x, seed = aCol.z;
+  vec3 p = aPos;
+  if (kind > 2.5) {                                   // data dust: orbit around the heart
+    float a = aPos.y + uT * (0.12 + 0.1 * seed) * (mod(floor(seed * 10.0), 2.0) * 2.0 - 1.0);
+    p = vec3(cos(a) * aPos.x, sin(a) * aPos.x * aPos.z + (seed - 0.5) * 0.25, sin(a) * aPos.x);
+  } else {
+    // broken: each half swings out around the heart's tip and drifts sideways
+    vec2 piv = vec2(0.0, -1.05), d = p.xy - piv;
+    float ang = side * 0.2 * uSplit, c = cos(ang), s = sin(ang);
+    p.xy = piv + vec2(c * d.x - s * d.y, s * d.x + c * d.y);
+    p.x += side * 0.3 * uSplit;
+    // glitch: random horizontal bands jump while it is broken
+    float band = floor(p.y * 14.0) + floor(uT * 7.0) * 13.0;
+    p.x += step(0.94, h(band)) * (h(band + 1.7) - 0.5) * 0.3 * uGlitch;
+    // heartbeat once it is mended (lub-dub)
+    float beat = pow(max(0.0, sin(uT * 2.4)), 12.0) + 0.6 * pow(max(0.0, sin(uT * 2.4 - 0.55)), 12.0);
+    p *= 1.0 + 0.035 * beat * (1.0 - uSplit) * (0.6 + 0.6 * uLove);
+  }
+  p.y += 0.02 * sin(uT * 0.8);                        // gentle float
+  vec3 q = uR * p;
+  float w = 6.0 - q.z;
+  gl_Position = vec4(q.x * uF / uAsp + uShift * w, (q.y - 0.05) * uF, 0.0, w);
+  gl_PointSize = uPs * 6.0 / w * (kind == 1.0 ? 0.8 : kind == 3.0 ? 0.9 : 1.0);
+
+  vec3 green = mix(vec3(0.0, 1.0, 0.6), vec3(0.15, 0.95, 1.0), seed * 0.45);
+  vec3 pink  = mix(vec3(1.0, 0.32, 0.58), vec3(1.0, 0.55, 0.75), seed * 0.5);
+  vec3 base = mix(green, pink, uLove);
+  float flick = 0.82 + 0.18 * sin(uT * 3.0 + seed * 60.0);
+  vec3 col = base * aCol.x * flick;
+  float a = 0.5;
+  if (kind == 0.0) {                                  // the crack: angry red while broken, bright once mended
+    vec3 hot = mix(mix(vec3(0.85, 1.0, 0.92), vec3(1.0, 0.85, 0.92), uLove), vec3(1.0, 0.16, 0.22), uSplit);
+    col = mix(col, hot * 1.3, aCol.y * (0.35 + 0.65 * max(uSplit, uZip)));
+  } else if (kind == 1.0) { a = 0.16; }
+  else if (kind == 2.0) {                             // stitches appear as the zip passes them
+    col = mix(vec3(0.85, 1.0, 0.92), vec3(1.0, 0.8, 0.9), uLove) * 1.2;
+    a = smoothstep(aCol.y - 0.02, aCol.y + 0.06, uZip) * 0.95;
+  } else { a = 0.32; col = base * aCol.x * 0.8; }
+  vC = vec4(col, a * uDim);
+}`;
+const FS = `precision mediump float; varying vec4 vC;
+void main(){ vec2 d = gl_PointCoord - 0.5; float r = dot(d, d); if (r > 0.25) discard; gl_FragColor = vec4(vC.rgb, vC.a * (1.0 - r * 2.2)); }`;
+function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog); gl.useProgram(prog);
+const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V), gl.STATIC_DRAW);
+const COUNT = V.length / 8;
+[['aPos', 3, 0], ['aCol', 3, 12], ['aInfo', 2, 24]].forEach(([n, size, off]) => {
+  const l = gl.getAttribLocation(prog, n); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, 32, off);
+});
+const U = {}; for (const n of ['uR', 'uT', 'uF', 'uAsp', 'uPs', 'uSplit', 'uZip', 'uLove', 'uDim', 'uGlitch', 'uShift']) U[n] = gl.getUniformLocation(prog, n);
+// On wide screens the terminal sits on the left, so centre the heart in the space to its right.
+function heartShift() {
+  if (innerWidth < 900 || innerWidth / innerHeight < 1.25) return 0;
+  const r = document.querySelector('.term').getBoundingClientRect();
+  return r.right / innerWidth;               // NDC offset that centres the heart between terminal and edge
+}
+gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE);   // additive glow
+
+// =============================================================================================
+// Digital rain (2D canvas behind the hologram)
+// =============================================================================================
+const rc = document.getElementById('rain'), rx = rc.getContext('2d');
+const GLYPHS = '01010101ABCDEF<>/{}[]#$%&*+=;:';
+let cols = [], fs = 16;
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; gl.viewport(0, 0, cv.width, cv.height);
+  rc.width = innerWidth; rc.height = innerHeight; fs = innerWidth < 640 ? 13 : 16;
+  cols = Array.from({ length: Math.ceil(innerWidth / fs) }, () => Math.floor(Math.random() * -40));
+  rx.fillStyle = '#000'; rx.fillRect(0, 0, rc.width, rc.height);
+}
+addEventListener('resize', resize); resize();
+function rainStep() {
+  rx.fillStyle = 'rgba(0,0,0,0.09)'; rx.fillRect(0, 0, rc.width, rc.height);
+  rx.font = `${fs}px Consolas, monospace`;
+  const love = S.love;
+  for (let i = 0; i < cols.length; i++) {
+    const y = cols[i] * fs;
+    if (y > 0) {
+      rx.fillStyle = Math.random() < 0.04 ? (love > 0.5 ? '#ffd6e6' : '#d9ffe9') : (love > 0.5 ? '#ff5a92' : '#00ff9c');
+      rx.fillText(GLYPHS[Math.random() * GLYPHS.length | 0], i * fs, y);
+    }
+    cols[i] = y > rc.height && Math.random() > 0.975 ? 0 : cols[i] + 1;
+  }
+}
+
+// =============================================================================================
+// Interaction and render loop (mouse rotation, breathing, space to pause, same as the peony page)
+// =============================================================================================
+const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
+addEventListener('pointermove', e => { mouse.tx = e.clientX / innerWidth * 2 - 1; mouse.ty = e.clientY / innerHeight * 2 - 1; });
+let paused = false, t = 0, last = performance.now(), rainAcc = 0;
+addEventListener('keydown', e => {
+  if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) { paused = !paused; e.preventDefault(); }
+  if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) skip = true;
+});
+const approach = (v, to, k, dt) => v + (to - v) * Math.min(1, k * dt);
+
+function frame(now) {
+  const raw = Math.max(0, (now - last) / 1000), dt = Math.min(0.05, raw); last = now; if (!paused) t += dt;
+  // the story's transitions follow real elapsed time, so they finish on schedule even on slow devices
+  const sd = Math.min(0.5, raw);
+  S.split = approach(S.split, S.splitTo, 1.4, sd);
+  if (S.zipping) S.zip = Math.min(1, S.zip + sd * 0.32);
+  S.love = approach(S.love, S.loveTo, 1.2, sd);
+  S.dim = approach(S.dim, S.dimTo, 1.2, sd);
+  document.body.classList.toggle('broken', S.split > 0.4);
+
+  mouse.x += (mouse.tx - mouse.x) * 0.05; mouse.y += (mouse.ty - mouse.y) * 0.05;
+  const ay = Math.sin(t * 0.25) * 0.35 + mouse.x * 0.6, ax = Math.sin(t * 0.18 + 1) * 0.08 + mouse.y * 0.3;
+  const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
+  const R = [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy];
+  const asp = cv.width / cv.height;
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniformMatrix3fv(U.uR, false, R);
+  gl.uniform1f(U.uT, t); gl.uniform1f(U.uAsp, asp);
+  gl.uniform1f(U.uF, Math.min(6 / 2.3, 6 * asp / 2.05));       // fills more of a portrait (phone) screen
+  gl.uniform1f(U.uPs, Math.max(1.6, Math.min(cv.height, cv.width * 1.2) / 900 * 2.6));
+  gl.uniform1f(U.uSplit, S.split); gl.uniform1f(U.uZip, S.zip);
+  gl.uniform1f(U.uLove, S.love); gl.uniform1f(U.uDim, S.dim);
+  gl.uniform1f(U.uGlitch, REDUCED ? 0 : smooth(0.15, 0.8, S.split));
+  gl.uniform1f(U.uShift, heartShift());
+  gl.drawArrays(gl.POINTS, 0, COUNT);
+
+  if (!REDUCED) { rainAcc += dt; if (rainAcc > 0.05) { rainAcc = 0; rainStep(); } }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// =============================================================================================
+// The terminal story
+// =============================================================================================
+const out = document.getElementById('out');
+const term = out.parentElement;
+let skip = false;
+const sleep = ms => new Promise(r => setTimeout(r, skip ? Math.min(ms, 30) : ms));
+function line(cls) { const d = document.createElement('div'); d.className = 'ln ' + (cls || ''); out.appendChild(d); term.scrollTop = term.scrollHeight; return d; }
+const cursor = document.createElement('span'); cursor.className = 'cursor';
+async function type(el, text, speed) {
+  el.appendChild(cursor);
+  for (const ch of text) { cursor.before(ch); term.scrollTop = term.scrollHeight; await sleep(skip ? 0 : speed + Math.random() * speed * 0.6); }
+}
+async function cmd(text) {
+  const d = line('cmd'); const ps = document.createElement('span'); ps.className = 'ps'; ps.textContent = '$ '; d.appendChild(ps);
+  await sleep(380); await type(d, text, 38); await sleep(260); cursor.remove();
+}
+async function say(text, cls = 'out', speed = 9) { const d = line(cls); await type(d, text, speed); cursor.remove(); await sleep(170); }
+async function progress(label, done) {
+  const d = line('out'); const total = 18; d.textContent = `${label} [${'.'.repeat(total)}]`;
+  for (let i = 1; i <= total; i++) { d.textContent = `${label} [${'#'.repeat(i)}${'.'.repeat(total - i)}]`; await sleep(70); }
+  d.textContent += ` ${done}`; await sleep(220);
+}
+
+const who = TO || 'you';
+async function story() {
+  await sleep(900);
+  await cmd('whoami');
+  await say('the one who messed up.');
+  await cmd('git log --oneline --author="me" | grep mistake');
+  await say(TO ? `a1f3c9e  hurt ${TO}, someone I truly respect` : 'a1f3c9e  hurt someone I truly respect', 'warn');
+  await say('         no excuses. this one is on me.', 'muted');
+  await cmd('cat /etc/feelings');
+  await say('regret            = high');
+  await say(`respect_for_${who === 'you' ? 'you' : who.toLowerCase().replace(/\s+/g, '_')} = unchanged (root)`);
+  await cmd(`sudo apologize --to="${who}" --sincerely`);
+  await say('[sudo] password for me: ********', 'muted', 4);
+  await say(`I'm sorry. What I did was wrong, and you didn't deserve it.`, 'heart', 26);
+  await say(`I'm not here to explain it away. I own it, completely.`, 'heart', 26);
+  await cmd('./patch_trust.sh --slowly --carefully');
+  S.splitTo = 0;                                       // the halves start coming back together
+  await progress('patch 1/3: listen more         ', 'ok');
+  S.zipping = true;                                    // stitches start zipping up the crack
+  await progress('patch 2/3: talk to you first   ', 'ok');
+  await progress('patch 3/3: earn your trust back', 'in progress');
+  await say('(trust isn’t restored in one commit. I’ll keep shipping the fixes.)', 'muted');
+  await cmd('git push origin apology');
+  await say(`PR #1 "I'm sorry" is open and awaiting your review.`);
+  const row = document.createElement('div'); row.className = 'actions';
+  const yes = document.createElement('button'); yes.textContent = '[ accept ]';
+  const no = document.createElement('button'); no.textContent = '[ not yet ]'; no.className = 'alt';
+  row.append(yes, no); out.appendChild(row); term.scrollTop = term.scrollHeight;
+  const decide = async accepted => {
+    row.remove();
+    if (accepted) {
+      S.loveTo = 1; S.dimTo = 1; document.body.classList.add('love');
+      await cmd('git merge apology');
+      await say('Merged. Thank you, truly.', 'heart', 26);
+      await say('I won’t take this second chance for granted. ♥', 'heart', 26);
+    } else {
+      S.dimTo = 0.75;
+      await cmd('git status');
+      await say('Understood. No pressure, take all the time you need.', 'out', 22);
+      await say('This PR stays open, and I’ll keep doing the work either way.', 'out', 22);
+    }
+    const end = line('cmd'); const ps = document.createElement('span'); ps.className = 'ps'; ps.textContent = '$ '; end.append(ps, cursor);
+  };
+  yes.addEventListener('click', () => decide(true), { once: true });
+  no.addEventListener('click', () => decide(false), { once: true });
+  yes.focus({ preventScroll: true });
+}
+story();
+</script>
+</body>
+</html>
